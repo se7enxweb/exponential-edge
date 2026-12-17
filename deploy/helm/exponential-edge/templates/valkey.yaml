@@ -1,0 +1,30 @@
+{{- if and .Values.valkey.enabled (not .Values.externalRedisURL) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "edge.fullname" . }}-valkey
+  labels: {{- include "edge.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ include "edge.fullname" . }}-valkey }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: {{ include "edge.fullname" . }}-valkey }
+    spec:
+      containers:
+        - name: valkey
+          image: {{ .Values.valkey.image }}
+          args: ["valkey-server", "--save", "", "--maxmemory", {{ .Values.valkey.maxmemory | quote }}, "--maxmemory-policy", "allkeys-lru"]
+          ports: [{ containerPort: 6379, name: redis }]
+          readinessProbe:
+            tcpSocket: { port: redis }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "edge.fullname" . }}-valkey
+spec:
+  selector: { app.kubernetes.io/name: {{ include "edge.fullname" . }}-valkey }
+  ports: [{ port: 6379, targetPort: redis, name: redis }]
+{{- end }}

@@ -1,0 +1,44 @@
+# Exponential Edge in front of an Exponential 6 reference backend, with Valkey as the shared response cache.
+#   docker compose up -d
+#   Edge:     http://localhost:8080    (the site, served by Exponential Edge)
+#   Backend:  http://localhost:8081    (Exponential 6 itself; administration at /admin)
+# The first start of the backend installs the site, which takes a minute or two. Then enable its GraphQL API:
+#   docker compose exec exponential php bin/php/console exp:graphql:enable --siteaccess=site --apply
+name: exponential-edge
+
+services:
+  exponential:
+    image: ghcr.io/se7enxweb/exponential:edge-velocity
+    environment:
+      EXP_DB: sqlite
+      EXP_ADMIN_EMAIL: admin@example.com
+      EXP_SITE_URL: localhost:8081
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - exponential-var:/var/www/exponential/var
+      - exponential-override:/var/www/exponential/settings/override
+      - exponential-siteaccess:/var/www/exponential/settings/siteaccess
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+
+  edge:
+    build: .
+    image: ghcr.io/se7enxweb/exponential-edge:0.1.0
+    depends_on: [exponential, valkey]
+    environment:
+      EXP_EDGE_REDIS_URL: redis://valkey:6379
+      EXP_EDGE_WATCH_CONFIG: "1"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./deploy/docker/edge.example.json:/config/edge.json:ro
+      - edge-data:/data
+
+volumes:
+  exponential-var:
+  exponential-override:
+  exponential-siteaccess:
+  edge-data:

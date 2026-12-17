@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Exponential Edge as a systemd service.
+#   install -m 0755 exp-edge /usr/local/bin/exp-edge
+#   useradd --system --home-dir /var/lib/exponential-edge --create-home exponential-edge
+#   install -d -o root -g exponential-edge -m 0750 /etc/exponential-edge   (edge.json, sites/, env)
+#   In edge.json set "server": { "dataDirectory": "/var/lib/exponential-edge" } (the only writable path).
+#   systemctl enable --now exponential-edge
+#   systemctl reload exponential-edge        (re-reads edge.json without dropping a request)
+[Unit]
+Description=Exponential Edge web front end
+Documentation=https://github.com/se7enxweb/exponential-edge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=exponential-edge
+Group=exponential-edge
+WorkingDirectory=/var/lib/exponential-edge
+EnvironmentFile=-/etc/exponential-edge/env
+ExecStart=/usr/local/bin/exp-edge serve --config /etc/exponential-edge/edge.json --hostname 127.0.0.1 --port 8080
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/exponential-edge
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

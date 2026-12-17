@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  labels: { app.kubernetes.io/name: valkey, app.kubernetes.io/part-of: exponential-edge }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: valkey }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: valkey, app.kubernetes.io/part-of: exponential-edge }
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8-alpine
+          args: ["valkey-server", "--save", "", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+          ports: [{ containerPort: 6379, name: redis }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 640Mi }
+          readinessProbe:
+            tcpSocket: { port: redis }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+spec:
+  selector: { app.kubernetes.io/name: valkey }
+  ports: [{ port: 6379, targetPort: redis, name: redis }]

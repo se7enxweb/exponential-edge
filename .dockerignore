@@ -1,0 +1,9 @@
+.build
+.git
+.github
+.swiftpm
+docs
+deploy/kubernetes
+deploy/helm
+deploy/systemd
+var

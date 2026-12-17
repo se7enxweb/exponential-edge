@@ -1,0 +1,11 @@
+apiVersion: v2
+name: exponential-edge
+description: Exponential Edge, a Swift web front end for Exponential sites (SSR, static pre-rendering, edge caching, cluster routing)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/se7enxweb/exponential-edge
+sources:
+  - https://github.com/se7enxweb/exponential-edge
+license: GPL-2.0-or-later
+keywords: [exponential, cms, edge, ssr, swift, vapor]

@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "edge.fullname" . }}
+  labels: {{- include "edge.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- include "edge.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "edge.selector" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /_edge/metrics
+        {{- if not .Values.watchConfig }}
+        checksum/config: {{ toJson .Values.config | sha256sum }}
+        {{- end }}
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      containers:
+        - name: edge
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve", "--hostname", "0.0.0.0", "--port", "8080"]
+          ports: [{ containerPort: 8080, name: http }]
+          env:
+            - { name: EXP_EDGE_CONFIG, value: /config/edge.json }
+            - { name: EXP_EDGE_WATCH_CONFIG, value: {{ ternary "1" "0" .Values.watchConfig | quote }} }
+            {{- with include "edge.redisURL" . }}
+            - { name: EXP_EDGE_REDIS_URL, value: {{ . | quote }} }
+            {{- end }}
+            {{- if .Values.existingSecret }}
+            - name: EXP_EDGE_WEBHOOK_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: webhook-secret, optional: true } }
+            - name: EXP_EDGE_ADMIN_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: admin-token, optional: true } }
+            {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: data, mountPath: /data }
+          readinessProbe:
+            httpGet: { path: /_edge/health/live, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /_edge/health/live, port: http }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: config
+          configMap: { name: {{ include "edge.fullname" . }} }
+        - name: data
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

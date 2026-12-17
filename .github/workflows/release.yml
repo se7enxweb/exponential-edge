@@ -1,0 +1,93 @@
+name: Release
+
+# A tag v<version> builds the image for amd64 and arm64 on GitHub-hosted runners and publishes it to
+# ghcr.io/se7enxweb/exponential-edge:<version> (and :latest), then attaches Linux binaries to the GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/se7enxweb/exponential-edge
+
+jobs:
+  image:
+    name: Image (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=GPL-2.0-or-later
+            org.opencontainers.image.title=Exponential Edge
+            org.opencontainers.image.description=Swift web front end for Exponential sites: SSR, static pre-rendering, edge caching, cluster routing
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: Binary
+        run: |
+          id=$(docker create ${{ env.IMAGE }}:${{ steps.version.outputs.version }}-${{ matrix.arch }})
+          docker cp "$id":/app/exp-edge exp-edge
+          docker rm "$id"
+          tar czf exp-edge-${{ steps.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz exp-edge LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.arch }}
+          path: exp-edge-*.tar.gz
+
+  manifest:
+    name: Multi-arch manifest and release
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Manifest
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools inspect "$IMAGE:$version"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+      # The release is created once, with its binaries; an existing release is never changed.
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists; left as it is"
+          else
+            gh release create "$GITHUB_REF_NAME" exp-edge-*.tar.gz --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md --verify-tag
+          fi

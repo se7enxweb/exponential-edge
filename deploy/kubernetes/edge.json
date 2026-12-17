@@ -1,0 +1,27 @@
+{
+  "server": { "port": 8080, "dataDirectory": "/data", "trustForwardedHeaders": true, "adminTokenEnv": "EXP_EDGE_ADMIN_TOKEN" },
+  "cache": { "redisURLEnv": "EXP_EDGE_REDIS_URL" },
+  "sites": [
+    {
+      "id": "site",
+      "hosts": ["www.example.com", "*"],
+      "backend": {
+        "nodes": [
+          { "url": "http://exponential-0.exponential.cms.svc.cluster.local:8080", "weight": 2 },
+          { "url": "http://exponential-1.exponential.cms.svc.cluster.local:8080", "weight": 1 }
+        ],
+        "strategy": "leastLatency",
+        "siteaccess": "site",
+        "healthCheck": { "path": "/api/content/v1/health/ready", "intervalSeconds": 5 }
+      },
+      "branding": { "name": "Example" },
+      "webhook": { "secretEnv": "EXP_EDGE_WEBHOOK_SECRET" },
+      "routes": [
+        { "path": "/api/graphql", "mode": "graphql" },
+        { "path": "/var/**", "mode": "proxy" },
+        { "path": "/", "mode": "static", "staticPaths": ["/"], "children": { "limit": 20 } },
+        { "path": "/**", "mode": "ssr", "children": { "limit": 20 } }
+      ]
+    }
+  ]
+}

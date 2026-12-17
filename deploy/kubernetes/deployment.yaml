@@ -1,0 +1,61 @@
+# Secrets this expects (create them yourself):
+#   kubectl -n exponential-edge create secret generic exponential-edge \
+#     --from-literal=webhook-secret=... --from-literal=admin-token=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exponential-edge
+  labels: { app.kubernetes.io/name: exponential-edge }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app.kubernetes.io/name: exponential-edge }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: exponential-edge }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /_edge/metrics
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001 }
+      containers:
+        - name: edge
+          image: ghcr.io/se7enxweb/exponential-edge:0.1.0
+          args: ["serve", "--hostname", "0.0.0.0", "--port", "8080"]
+          ports: [{ containerPort: 8080, name: http }]
+          env:
+            - { name: EXP_EDGE_CONFIG, value: /config/edge.json }
+            - { name: EXP_EDGE_WATCH_CONFIG, value: "1" }
+            - { name: EXP_EDGE_REDIS_URL, value: "redis://valkey:6379" }
+            - name: EXP_EDGE_WEBHOOK_SECRET
+              valueFrom: { secretKeyRef: { name: exponential-edge, key: webhook-secret } }
+            - name: EXP_EDGE_ADMIN_TOKEN
+              valueFrom: { secretKeyRef: { name: exponential-edge, key: admin-token } }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: data, mountPath: /data }
+          # The Edge keeps serving cached and static pages while the backend is down, so the pod stays in the
+          # Service on /_edge/health/live; alert on /_edge/health/ready (503 when a site has no healthy node).
+          readinessProbe:
+            httpGet: { path: /_edge/health/live, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /_edge/health/live, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: config
+          configMap: { name: exponential-edge-config }
+        - name: data
+          emptyDir: {}

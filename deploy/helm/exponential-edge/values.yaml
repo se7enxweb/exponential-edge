@@ -1,0 +1,71 @@
+image:
+  repository: ghcr.io/se7enxweb/exponential-edge
+  tag: ""            # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+# edge.json, as YAML. Secrets are read from environment variables (secretEnv / adminTokenEnv / apiKeyEnv).
+config:
+  server:
+    port: 8080
+    dataDirectory: /data
+    trustForwardedHeaders: true
+    adminTokenEnv: EXP_EDGE_ADMIN_TOKEN
+  cache:
+    redisURLEnv: EXP_EDGE_REDIS_URL
+  sites:
+    - id: site
+      hosts: ["*"]
+      backend:
+        nodes:
+          - url: http://exponential.cms.svc.cluster.local:8080
+            weight: 1
+        strategy: weighted
+        siteaccess: site
+        healthCheck:
+          path: /api/content/v1/health/ready
+          intervalSeconds: 5
+      branding:
+        name: Example
+      routes:
+        - { path: /api/graphql, mode: graphql }
+        - { path: "/var/**", mode: proxy }
+        - { path: "/**", mode: ssr, children: { limit: 20 } }
+
+# Reload edge.json when the ConfigMap changes, without a rollout.
+watchConfig: true
+
+# An existing Secret with the keys webhook-secret and admin-token (both optional).
+existingSecret: ""
+
+valkey:
+  enabled: true
+  image: valkey/valkey:8-alpine
+  maxmemory: 512mb
+# Without the bundled Valkey: redis://host:6379 of your own (empty: per-pod memory cache only).
+externalRedisURL: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: www.example.com
+      paths: ["/"]
+  tls: []
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 768Mi }
+
+podDisruptionBudget:
+  minAvailable: 1
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
