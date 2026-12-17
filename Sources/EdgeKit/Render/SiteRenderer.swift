@@ -2,6 +2,7 @@
 
 import Foundation
 import Leaf
+import LeafKit
 import Vapor
 
 /// The Leaf templates of one site: its own directory first, the built-in templates after it. Compiled templates are
