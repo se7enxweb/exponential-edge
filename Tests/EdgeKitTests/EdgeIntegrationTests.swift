@@ -508,6 +508,6 @@ final class EdgeIntegrationTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: config.server.dataDirectory + "/static/demo/news/first-story/index.html"))
         let value31 = try await get("/news/first-story").headers.first(name: "X-Edge-Cache")
         XCTAssertEqual(value31, "STATIC")
-        XCTThrowsError(try ProjectTemplate.create(.init(directory: project)), "an existing project is not overwritten")
+        XCTAssertThrowsError(try ProjectTemplate.create(.init(directory: project)), "an existing project is not overwritten")
     }
 }
