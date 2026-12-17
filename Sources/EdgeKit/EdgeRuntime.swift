@@ -193,7 +193,7 @@ public final class EdgeRuntime: @unchecked Sendable {
         #if os(Linux) || os(macOS)
         signal(SIGHUP, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGHUP, queue: .global())
-        source.setEventHandler { [weak self] in
+        source.setEventHandler { @Sendable [weak self] in
             Task { _ = await self?.reload() }
         }
         source.resume()

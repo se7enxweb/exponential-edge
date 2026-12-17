@@ -29,7 +29,7 @@ public enum Edge {
         }
         if let certificate = server.tlsCertificate, let key = server.tlsPrivateKey {
             let chain = try NIOSSLCertificate.fromPEMFile(certificate).map { NIOSSLCertificateSource.certificate($0) }
-            var tls = TLSConfiguration.makeServerConfiguration(certificateChain: chain, privateKey: .file(key))
+            var tls = TLSConfiguration.makeServerConfiguration(certificateChain: chain, privateKey: .privateKey(try NIOSSLPrivateKey(file: key, format: .pem)))
             if server.http2 {
                 tls.applicationProtocols = ["h2", "http/1.1"]
                 app.http.server.configuration.supportVersions = [.one, .two]

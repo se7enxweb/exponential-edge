@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import Foundation
-import Redis
+@preconcurrency import Redis
 import Vapor
 
 /// The shared response cache on Valkey or Redis: one key per response (JSON), one set per tag, one set per site for
